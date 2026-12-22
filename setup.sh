@@ -31,10 +31,45 @@ echo "setting up tailscale VPN"
 tailscale up --hostname gateway --auth-key $TAILSCALE_AUTH_KEY
 
 echo "starting forwarders"
-socat -d -d TCP4-LISTEN:80,reuseaddr,fork,su=nobody TCP4:$TARGET_IP:80 &
-socat -d -d TCP4-LISTEN:443,reuseaddr,fork,su=nobody TCP4:$TARGET_IP:443 &
-socat -d -d UDP4-LISTEN:443,reuseaddr,fork,su=nobody UDP4:$TARGET_IP:443 &
+socat -d -d -T 600 TCP4-LISTEN:80,reuseaddr,fork,su=nobody TCP4:$TARGET_IP:80 &
+socat -d -d -T 600 TCP4-LISTEN:443,reuseaddr,fork,su=nobody TCP4:$TARGET_IP:443 &
+socat -d -d -T 600 UDP4-LISTEN:443,reuseaddr,fork,su=nobody UDP4:$TARGET_IP:443 &
 
 
-echo "waiting for exit of all processes"
-wait
+# Watchdog: exit when the tunnel breaks, so Fly's restart policy brings up
+# a fresh machine that logs in to Tailscale again. Fly service checks only
+# take a machine out of load balancing and never restart it.
+#   - tailscale not Running (logged out, node removed or expired): give up
+#     after 3 failed checks (~1.5 min)
+#   - target not reachable on :443: give up after 10 failed checks (~5 min),
+#     so a short outage on the target does not cause a restart loop
+watchdog() {
+  local ts_fail=0 target_fail=0
+  while sleep 30; do
+    if tailscale status --json 2>/dev/null | grep -q '"BackendState": *"Running"'; then
+      ts_fail=0
+    else
+      ts_fail=$((ts_fail + 1))
+      echo "watchdog: tailscale not running ($ts_fail/3)"
+    fi
+
+    if timeout 5 bash -c "exec 3<>/dev/tcp/$TARGET_IP/443" 2>/dev/null; then
+      target_fail=0
+    else
+      target_fail=$((target_fail + 1))
+      echo "watchdog: $TARGET_IP:443 unreachable ($target_fail/10)"
+    fi
+
+    if [ "$ts_fail" -ge 3 ] || [ "$target_fail" -ge 10 ]; then
+      echo "watchdog: tunnel is down, exiting so the machine restarts"
+      return 1
+    fi
+  done
+}
+watchdog &
+
+echo "waiting for the first process to exit"
+# tailscaled, a forwarder or the watchdog exiting means the gateway is broken
+wait -n || true
+echo "a process exited, stopping"
+exit 1
