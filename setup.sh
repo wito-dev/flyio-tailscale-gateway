@@ -31,9 +31,11 @@ echo "setting up tailscale VPN"
 tailscale up --hostname gateway --auth-key $TAILSCALE_AUTH_KEY
 
 echo "starting forwarders"
-socat -d -d -T 600 TCP4-LISTEN:80,reuseaddr,fork,su=nobody TCP4:$TARGET_IP:80 &
-socat -d -d -T 600 TCP4-LISTEN:443,reuseaddr,fork,su=nobody TCP4:$TARGET_IP:443 &
-socat -d -d -T 600 UDP4-LISTEN:443,reuseaddr,fork,su=nobody UDP4:$TARGET_IP:443 &
+# -T: drop connections idle this long. Crawlers open several per second, and
+# 10 minutes of idle ones filled the 3000 connection limit in fly.toml.
+socat -d -d -T 180 TCP4-LISTEN:80,reuseaddr,fork,su=nobody TCP4:$TARGET_IP:80 &
+socat -d -d -T 180 TCP4-LISTEN:443,reuseaddr,fork,su=nobody TCP4:$TARGET_IP:443 &
+socat -d -d -T 180 UDP4-LISTEN:443,reuseaddr,fork,su=nobody UDP4:$TARGET_IP:443 &
 
 
 # Watchdog: exit when the tunnel breaks, so Fly's restart policy brings up
