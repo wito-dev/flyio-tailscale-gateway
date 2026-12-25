@@ -1,0 +1,66 @@
+{
+	admin off
+	servers :443 {
+		# fly-proxy forwards raw TCP and puts the client address in a PROXY header.
+		listener_wrappers {
+			proxy_protocol {
+				timeout 5s
+				allow 172.16.0.0/12
+			}
+			tls
+		}
+		# Peers and proxies hold gRPC streams open for good; Caddy's default
+		# idle-read timeout (2.11.6+) resets them every minute.
+		timeouts {
+			read_body_idle -1s
+		}
+	}
+	servers :8080 {
+		protocols h1
+	}
+	# Port 80 is answered by fly-proxy (redirect to HTTPS).
+	auto_https disable_redirects
+}
+
+(netbird) {
+	@grpc path /signalexchange.SignalExchange/* /management.ManagementService/* /management.ProxyService/*
+	handle @grpc {
+		reverse_proxy h2c://127.0.0.1:8081 {
+			flush_interval -1
+		}
+	}
+
+	@backend path /relay /relay/* /ws-proxy/* /api /api/* /oauth2 /oauth2/*
+	handle @backend {
+		reverse_proxy 127.0.0.1:8081
+	}
+
+	handle {
+		root * /srv/dashboard
+		import /etc/caddy/csp.caddy
+		header {
+			Cache-Control "no-store"
+			X-Frame-Options "SAMEORIGIN"
+			X-Content-Type-Options "nosniff"
+		}
+		# 404.html boots the dashboard app, which handles client-side routes
+		# such as the login callback /nb-auth.
+		try_files {path} {path}.html {path}/index.html /404.html
+		file_server
+	}
+}
+
+https://netbird.wito.dev {
+	tls {
+		issuer acme {
+			disable_http_challenge
+		}
+	}
+	header Strict-Transport-Security "max-age=31536000"
+	import netbird
+}
+
+# Fly health check and first-time setup over the private network; not published.
+http://:8080 {
+	import netbird
+}

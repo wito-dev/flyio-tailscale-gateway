@@ -1,0 +1,43 @@
+app = "home-netbird"
+primary_region = "fra"
+
+[deploy]
+  strategy = "immediate"
+
+[mounts]
+  source = "netbird_data"
+  destination = "/data"
+  initial_size = "1gb"
+  snapshot_retention = 14
+
+[[services]]
+  protocol = "tcp"
+  internal_port = 443
+  auto_stop_machines = "off"
+  auto_start_machines = true
+
+  [[services.ports]]
+    port = 443
+    handlers = ["proxy_proto"]
+    proxy_proto_options = { version = "v2" }
+
+  [[services.ports]]
+    port = 80
+    handlers = ["http"]
+    force_https = true
+
+[checks]
+  [checks.api]
+    type = "http"
+    port = 8080
+    path = "/api/instance"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "60s"
+
+[[restart]]
+  policy = "always"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

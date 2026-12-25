@@ -1,0 +1,59 @@
+app = "home-netbird-proxy"
+primary_region = "fra"
+
+[deploy]
+  strategy = "immediate"
+
+# NB_PROXY_TOKEN is a Fly secret.
+[env]
+  NB_PROXY_MANAGEMENT_ADDRESS = "https://netbird.wito.dev"
+  NB_PROXY_DOMAIN = "gw.wito.dev"
+  NB_PROXY_ADDRESS = ":8443"
+  NB_PROXY_CERTIFICATE_DIRECTORY = "/certs"
+  NB_PROXY_ACME_CERTIFICATES = "true"
+  NB_PROXY_FORWARDED_PROTO = "https"
+  NB_PROXY_PRIVATE = "true"
+  NB_PROXY_LOG_LEVEL = "info"
+  # Names behind Cloudflare cannot pass a TLS-ALPN challenge, so the ones this
+  # proxy terminates itself use a Cloudflare origin certificate.
+  NB_PROXY_WILDCARD_CERT_DIR = "/wildcard"
+  # fly-proxy forwards raw TCP and puts the client address in a PROXY header.
+  NB_PROXY_PROXY_PROTOCOL = "true"
+  NB_PROXY_TRUSTED_PROXIES = "172.16.0.0/12,fdaa::/16"
+
+# Fly secrets, base64 encoded.
+[[files]]
+  guest_path = "/wildcard/wsosnowski.pl.crt"
+  secret_name = "WSOSNOWSKI_PL_ORIGIN_CRT"
+
+[[files]]
+  guest_path = "/wildcard/wsosnowski.pl.key"
+  secret_name = "WSOSNOWSKI_PL_ORIGIN_KEY"
+
+[mounts]
+  source = "proxy_certs"
+  destination = "/certs"
+  initial_size = "1gb"
+
+[[services]]
+  protocol = "tcp"
+  internal_port = 8443
+  auto_stop_machines = "off"
+  auto_start_machines = true
+
+  [[services.ports]]
+    port = 443
+    handlers = ["proxy_proto"]
+    proxy_proto_options = { version = "v2" }
+
+  [[services.ports]]
+    port = 80
+    handlers = ["http"]
+    force_https = true
+
+[[restart]]
+  policy = "always"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

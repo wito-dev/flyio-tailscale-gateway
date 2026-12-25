@@ -32,3 +32,16 @@ DNS config:
 ## Warning
 
 Do not rely on this for any critical connections. The setup is not at all robust and will definitely break.
+
+
+## NetBird
+
+`netbird-server` and `netbird-proxy` replace the Tailscale forwarder above. Visitors reach the proxy, which sends them through a WireGuard tunnel to a NetBird peer at home. Unlike the forwarder it only serves names that have a route.
+
+- `netbird-server`: management API, dashboard and relay
+- `netbird-proxy`: public entry point
+
+Deploy each with `flyctl deploy --ha=false` from its own directory. Routes live in NetBird's database, not in this repository. There are two kinds:
+
+- **TLS passthrough** (listen port 8443): the home server keeps its own certificates. Allow only Cloudflare's address ranges, otherwise visitors can go around Cloudflare or ask for another site's `Host`.
+- **HTTP**: the proxy handles TLS and can require a NetBird login. Names behind Cloudflare need a wildcard certificate in `/wildcard`; names with plain DNS records get one from Let's Encrypt.

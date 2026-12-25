@@ -1,0 +1,33 @@
+# Secrets come from Fly secrets: NB_AUTH_SECRET, NB_STORE_ENCRYPTION_KEY and
+# NB_IDP_SESSION_COOKIE_ENCRYPTION_KEY.
+server:
+  listenAddress: "127.0.0.1:8081"
+  exposedAddress: "https://netbird.wito.dev:443"
+  metricsPort: 9090
+  healthcheckAddress: "127.0.0.1:9000"
+  logLevel: "info"
+  logFile: "console"
+  dataDir: "/data/netbird"
+  disableAnonymousMetrics: true
+
+  # The built-in STUN server binds to every address, but Fly only delivers UDP
+  # to fly-global-services, so peers use public ones.
+  stuns:
+    - uri: "stun:stun.cloudflare.com:3478"
+    - uri: "stun:stun.l.google.com:19302"
+
+  auth:
+    issuer: "https://netbird.wito.dev/oauth2"
+    signKeyRefreshEnabled: true
+    dashboardRedirectURIs:
+      - "https://netbird.wito.dev/nb-auth"
+      - "https://netbird.wito.dev/nb-silent-auth"
+    cliRedirectURIs:
+      - "http://localhost:53000/"
+
+  reverseProxy:
+    trustedHTTPProxies:
+      - "127.0.0.1/32"
+
+  store:
+    engine: "sqlite"
